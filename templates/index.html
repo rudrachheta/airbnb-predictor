@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Airbnb Price &amp; Occupancy Predictor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <!-- Minimal Top Navigation Bar -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="#home" class="brand">Airbnb Predictor</a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#home">Home</a>
+        <a href="#predict">Predict Price</a>
+        <a href="#about">About Model</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section id="home" class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow">Machine Learning Property Valuation</p>
+        <h1>Find the Right Price for Your Paris Stay</h1>
+        <p class="hero-subtitle">
+          Estimate Airbnb nightly rental prices and high-occupancy potential (&ge;&nbsp;70%) using machine learning and real-world accommodation data.
+        </p>
+        <a href="#predict" class="btn btn-primary" id="hero-cta">Predict Price</a>
+      </div>
+    </section>
+
+    <!-- Prediction Form & Result Section -->
+    <section id="predict" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Property Prediction</h2>
+          <p>
+            Enter the property characteristics below to generate both an estimated nightly rate in Euros (&euro;) and a high-occupancy (&ge;&nbsp;70%) classification.
+          </p>
+        </div>
+
+        <div class="card form-card">
+          <form id="prediction-form" novalidate>
+            <div class="form-grid">
+              {% for spec in feature_specs %}
+              <div class="form-field">
+                <label for="field-{{ spec.name }}">{{ spec.label }}</label>
+                <input
+                  id="field-{{ spec.name }}"
+                  name="{{ spec.name }}"
+                  type="number"
+                  min="{{ spec.min }}"
+                  max="{{ spec.max }}"
+                  step="{{ spec.step }}"
+                  value="{{ spec.default }}"
+                  data-type="{{ spec.type }}"
+                  required
+                />
+                <span class="field-help">{{ spec.help }}</span>
+                <span class="field-error" id="error-{{ spec.name }}" aria-live="polite"></span>
+              </div>
+              {% endfor %}
+            </div>
+
+            <div id="form-global-error" class="global-error" role="alert" hidden></div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="submit-btn">
+                Predict Price
+              </button>
+              <button type="button" class="btn btn-secondary" id="reset-defaults-btn">
+                Reset Defaults
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Prediction Result Card (Hidden until first prediction) -->
+        <div class="card result-card" id="result-card" hidden aria-live="polite">
+          <div class="result-grid">
+            <div class="result-primary">
+              <span class="result-label">Estimated Nightly Price</span>
+              <div class="result-price" id="result-price-eur">&euro;0.00</div>
+              <span class="result-sub" id="result-log-note"></span>
+            </div>
+
+            <div class="result-secondary">
+              <span class="result-label">Annual Occupancy Outlook (&ge;&nbsp;70%)</span>
+              <div class="occupancy-badge" id="result-occupancy-badge">--</div>
+              <p class="result-prob" id="result-occupancy-prob"></p>
+            </div>
+          </div>
+
+          <div class="result-details">
+            <p class="result-summary-title">Property Details Used</p>
+            <p class="result-summary-text" id="result-summary-text"></p>
+            <p class="result-disclaimer">
+              Note: This is a machine learning estimate generated from historical Airbnb listing data, not a guaranteed market price or booking outcome.
+            </p>
+          </div>
+
+          <div class="result-actions">
+            <button type="button" class="btn btn-primary" id="predict-again-btn">
+              Predict Again
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- About Model Section -->
+    <section id="about" class="section section-muted">
+      <div class="container">
+        <div class="section-header">
+          <h2>About the Model</h2>
+          <p class="about-lead">
+            Our prediction system uses machine learning models trained on Airbnb listing data. Different property characteristics, including guest capacity, bedrooms, bathrooms, amenities, stay rules, and guest reviews, help estimate the expected nightly rental price and high-occupancy potential.
+          </p>
+        </div>
+
+        <div class="about-grid">
+          <!-- Regression Benchmark Card -->
+          <div class="card about-card">
+            <div class="about-card-head">
+              <h3>Nightly Price Regression</h3>
+              <span class="model-tag">{{ metadata.best_regression_model }}</span>
+            </div>
+            <p class="about-meta">
+              Predicts <code>ln(Price + 1)</code> using {{ metadata.regression_features | length }} selected features and converts back to Euros (&euro;) via <code>expm1</code>. Evaluated on {{ "{:,}".format(metadata.test_size) }} held-out test listings.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>MAE</th>
+                    <th>RMSE</th>
+                    <th>R&sup2;</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in metadata.regression_benchmarks %}
+                  <tr class="{% if row.model == metadata.best_regression_model %}row-highlight{% endif %}">
+                    <td>{{ row.model }}</td>
+                    <td>{{ "%.4f"|format(row.mae) }}</td>
+                    <td>{{ "%.4f"|format(row.rmse) }}</td>
+                    <td>{{ "%.4f"|format(row.r2) }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Classification Benchmark Card -->
+          <div class="card about-card">
+            <div class="about-card-head">
+              <h3>High Occupancy (&ge;&nbsp;70%)</h3>
+              <span class="model-tag">{{ metadata.best_classification_model }}</span>
+            </div>
+            <p class="about-meta">
+              Classifies whether a listing achieves &ge;&nbsp;70% annual occupancy using {{ metadata.classification_features | length }} property and review features (excluding occupancy rate to prevent target leakage).
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Accuracy</th>
+                    <th>Precision</th>
+                    <th>Recall</th>
+                    <th>F1</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in metadata.classification_benchmarks %}
+                  <tr class="{% if row.model == metadata.best_classification_model %}row-highlight{% endif %}">
+                    <td>{{ row.model }}</td>
+                    <td>{{ "%.2f"|format(row.accuracy) }}%</td>
+                    <td>{{ "%.2f"|format(row.precision) }}%</td>
+                    <td>{{ "%.2f"|format(row.recall) }}%</td>
+                    <td>{{ "%.2f"|format(row.f1) }}%</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Airbnb Price &amp; Occupancy Predictor</span>
+      <span>Trained on {{ "{:,}".format(metadata.total_listings) }} Airbnb listings ({{ "{:,}".format(metadata.train_size) }} train / {{ "{:,}".format(metadata.test_size) }} test split)</span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
